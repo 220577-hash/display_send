@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>display_send v0.1.4</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 10px;
+      font-family: "Segoe UI", sans-serif;
+      background: #f5f7fa;
+    }
+    .container {
+      max-width: 1000px;
+      margin: auto;
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    .form-group {
+      margin-bottom: 15px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    input[type="text"] {
+      font-size: 1.1em;
+      padding: 10px;
+      flex: 1 1 auto;
+      min-width: 200px;
+      margin-bottom: 8px;
+    }
+    button {
+      font-size: 1em;
+      padding: 10px 15px;
+      cursor: pointer;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      transition: background 0.3s;
+      flex-shrink: 0;
+      min-width: 120px;
+    }
+    button:hover:not(:disabled) {
+      background-color: #0056b3;
+    }
+    button:disabled {
+      background-color: #999;
+      cursor: default;
+    }
+    .peer-id {
+      font-weight: bold;
+      font-size: 1.2em;
+      word-break: break-word;
+      flex: 1 1 auto;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 0.9em;
+      color: green;
+      min-height: 1.2em;
+    }
+    .copy-btn {
+      background-color: #28a745;
+    }
+    .copy-btn:hover:not(:disabled) {
+      background-color: #1e7e34;
+    }
+    label {
+      user-select: none;
+      font-size: 1em;
+    }
+
+    /* 映像＋チャットエリア */
+    .video-chat-container {
+      display: flex;
+      width: 100%;
+      max-height: 400px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      overflow: hidden;
+      background: black;
+    }
+    #remoteVideo {
+      flex: 2;
+      width: 100%;
+      height: 100%;
+      object-fit: contain; /* アスペクト比維持 */
+      background-color: black;
+    }
+    #chatPanel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #f9f9f9;
+      border-left: 1px solid #ccc;
+      padding: 10px;
+      box-sizing: border-box;
+      position: relative;
+      transition: all 0.3s;
+    }
+    #chatPanel.hidden {
+      display: none !important;
+    }
+    /* チャット上部の閉じるボタン */
+    #chatCloseBtnContainer {
+      text-align: right;
+      margin-bottom: 5px;
+    }
+    #closeChatBtn {
+      background: transparent;
+      border: none;
+      font-size: 1.3em;
+      cursor: pointer;
+      color: #333;
+      padding: 0 5px;
+      line-height: 1;
+      user-select: none;
+      transition: color 0.3s;
+    }
+    #closeChatBtn:hover {
+      color: red;
+    }
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      font-size: 0.95em;
+      margin-bottom: 10px;
+      border: 1px solid #ccc;
+      padding: 5px;
+      background: white;
+      border-radius: 4px;
+    }
+    .chat-input-group {
+      display: flex;
+      gap: 5px;
+    }
+    .chat-input-group input {
+      flex: 1;
+      padding: 8px;
+      font-size: 1em;
+    }
+    .chat-input-group button {
+      padding: 8px 10px;
+      font-size: 1em;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 3px;
+    }
+    .chat-input-group button:disabled {
+      background-color: #999;
+    }
+
+    /* フルスクリーン時の調整 */
+    :fullscreen .video-chat-container {
+      height: 100vh !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      border: none !important;
+      background: black;
+    }
+    :fullscreen #remoteVideo {
+      flex: 2;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background-color: black;
+    }
+    /* 上下に黒帯を作るために、videoをcenterして上下マージン */
+    :fullscreen body {
+      margin: 0;
+      background: black;
+    }
+    :fullscreen #chatPanel {
+      flex: 1;
+      border-left: 1px solid #444;
+      background: #222;
+      color: white;
+    }
+    /* スマホ対応 */
+    @media (max-width: 600px) {
+      .form-group {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      input[type="text"],
+      button {
+        width: 100%;
+        margin: 5px 0;
+      }
+      .video-chat-container {
+        flex-direction: column;
+        max-height: none;
+      }
+      #chatPanel {
+        border-left: none;
+        border-top: 1px solid #ccc;
+      }
+      :fullscreen .video-chat-container {
+        flex-direction: column !important;
+      }
+      :fullscreen #chatPanel {
+        border-left: none !important;
+        border-top: 1px solid #444 !important;
+        flex: none !important;
+        height: 200px !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>display_send</h2>
+
+    <div class="form-group">
+      <button id="shareBtn">📺 画面共有開始</button>
+      <button id="stopShareBtn" disabled>⛔ 画面共有停止</button>
+    </div>
+
+    <div class="form-group">
+      <label><input type="checkbox" id="audioCheckbox" /> 音声も共有する</label>
+    </div>
+
+    <div class="form-group">
+      <input type="text" id="peerIdInput" placeholder="相手のPeer ID（例: abc-12345-x）を入力" />
+      <button id="callBtn">📡 接続</button>
+    </div>
+
+    <div class="form-group">
+      <h3>🔑 あなたの Peer ID:</h3>
+      <span id="id" class="peer-id">未接続</span>
+      <button class="copy-btn" id="copyBtn" disabled>📋 コピー</button>
+    </div>
+
+    <div class="form-group">
+      <h3>📺 受信映像 ＋ 💬 チャット</h3>
+      <div id="fullscreenContainer" class="video-chat-container">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <div id="chatPanel">
+          <div id="chatCloseBtnContainer">
+            <button id="closeChatBtn" title="チャットを閉じる">❌</button>
+          </div>
+          <div id="chatArea" class="chat-area"></div>
+          <div class="chat-input-group">
+            <input type="text" id="chatInput" placeholder="メッセージを入力" />
+            <button id="sendBtn" disabled>📤 送信</button>
+          </div>
+        </div>
+      </div>
+      <button id="fullscreenBtn" disabled>🖥️ フルスクリーン</button>
+    </div>
+
+    <div class="form-group">
+      <button id="endCallBtn" disabled>❌ 通話終了</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+  <script>
+    let peer = null;
+    let localStream = null;
+    let currentCall = null;
+    let dataConn = null;
+
+    const idEl = document.getElementById('id');
+    const peerIdInput = document.getElementById('peerIdInput');
+    const videoEl = document.getElementById('remoteVideo');
+    const statusEl = document.getElementById('status');
+    const chatArea = document.getElementById('chatArea');
+    const chatInput = document.getElementById('chatInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const shareBtn = document.getElementById('shareBtn');
+    const stopShareBtn = document.getElementById('stopShareBtn');
+    const callBtn = document.getElementById('callBtn');
+    const endCallBtn = document.getElementById('endCallBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const audioCheckbox = document.getElementById('audioCheckbox');
+    const chatPanel = document.getElementById('chatPanel');
+    const closeChatBtn = document.getElementById('closeChatBtn');
+
+    function generateSecureCustomPeerId() {
+      const charset = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      const getChar = () => charset[crypto.getRandomValues(new Uint8Array(1))[0] % charset.length];
+      return `${getChar()}${getChar()}${getChar()}-${getChar()}${getChar()}${getChar()}${getChar()}${getChar()}-${getChar()}`;
+    }
+
+    function createPeer() {
+      if (peer) return;
+
+      peer = new Peer(generateSecureCustomPeerId());
+
+      peer.on('open', id => {
+        idEl.innerText = id;
+        copyBtn.disabled = false;
+        statusEl.textContent = 'PeerJSに接続しました ✅';
+      });
+
+      peer.on('call', call => {
+        if (!localStream) {
+          call.close();
+          statusEl.textContent = '画面共有が開始されていません ❌';
+          return;
+        }
+        currentCall = call;
+        call.answer(localStream);
+        setupCallListeners(call);
+      });
+
+      peer.on('connection', conn => {
+        dataConn = conn;
+        setupDataConnection(conn);
+      });
+
+      peer.on('disconnected', () => {
+        statusEl.textContent = '切断されました ❌';
+        reset();
+      });
+
+      peer.on('error', err => {
+        statusEl.textContent = 'エラー: ' + err.message;
+      });
+    }
+
+    shareBtn.onclick = async () => {
+      try {
+        if (!peer) createPeer();
+
+        localStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: audioCheckbox.checked
+        });
+
+        statusEl.textContent = '画面共有中。相手と接続してください。';
+        shareBtn.disabled = true;
+        stopShareBtn.disabled = false;
+        callBtn.disabled = false;
+        audioCheckbox.disabled = true;
+      } catch (err) {
+        statusEl.textContent = '画面共有の開始に失敗しました: ' + err.message;
+      }
+    };
+
+    stopShareBtn.onclick = () => {
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+        statusEl.textContent = '画面共有を停止しました。';
+        shareBtn.disabled = false;
+        stopShareBtn.disabled = true;
+        callBtn.disabled = true;
+        audioCheckbox.disabled = false;
+      }
+      if (currentCall) {
+        currentCall.close();
+        currentCall = null;
+      }
+      videoEl.srcObject = null;
+    };
+
+    callBtn.onclick = () => {
+      if (!peer) {
+        statusEl.textContent = 'Peerが未接続です。画面共有開始してください。';
+        return;
+      }
+      if (!localStream) {
+        statusEl.textContent = '画面共有を開始してください。';
+        return;
+      }
+      const remotePeerId = peerIdInput.value.trim();
+      if (!remotePeerId) {
+        statusEl.textContent = '相手のPeer IDを入力してください。';
+        return;
+      }
+
+      currentCall = peer.call(remotePeerId, localStream);
+      if (!currentCall) {
+        statusEl.textContent = '通話の開始に失敗しました。';
+        return;
+      }
+      dataConn = peer.connect(remotePeerId);
+      setupDataConnection(dataConn);
+      setupCallListeners(currentCall);
+      statusEl.textContent = '通話を開始しました。';
+      endCallBtn.disabled = false;
+      fullscreenBtn.disabled = false;
+      callBtn.disabled = true;
+      peerIdInput.disabled = true;
+    };
+
+    endCallBtn.onclick = () => {
+      if (currentCall) {
+        currentCall.close();
+        currentCall = null;
+      }
+      if (dataConn) {
+        dataConn.close();
+        dataConn = null;
+      }
+      videoEl.srcObject = null;
+      chatArea.innerHTML = '';
+      chatInput.value = '';
+      sendBtn.disabled = true;
+      endCallBtn.disabled = true;
+      fullscreenBtn.disabled = true;
+      callBtn.disabled = false;
+      peerIdInput.disabled = false;
+      statusEl.textContent = '通話を終了しました。';
+    };
+
+    function setupCallListeners(call) {
+      call.on('stream', stream => {
+        videoEl.srcObject = stream;
+      });
+      call.on('close', () => {
+        videoEl.srcObject = null;
+        statusEl.textContent = '通話が終了しました。';
+      });
+      call.on('error', err => {
+        statusEl.textContent = '通話エラー: ' + err.message;
+      });
+    }
+
+    function setupDataConnection(conn) {
+      conn.on('open', () => {
+        statusEl.textContent = 'データ通信接続しました。';
+        sendBtn.disabled = false;
+      });
+      conn.on('data', data => {
+        appendChatMessage('相手', data);
+      });
+      conn.on('close', () => {
+        statusEl.textContent = 'データ通信が切断されました。';
+        sendBtn.disabled = true;
+      });
+      conn.on('error', err => {
+        statusEl.textContent = 'データ通信エラー: ' + err.message;
+      });
+    }
+
+    sendBtn.onclick = () => {
+      const msg = chatInput.value.trim();
+      if (!msg || !dataConn || dataConn.open === false) return;
+
+      dataConn.send(msg);
+      appendChatMessage('あなた', msg);
+      chatInput.value = '';
+    };
+
+    chatInput.addEventListener('input', () => {
+      sendBtn.disabled = chatInput.value.trim() === '' || !dataConn || dataConn.open === false;
+    });
+
+    copyBtn.onclick = () => {
+      navigator.clipboard.writeText(idEl.textContent).then(() => {
+        statusEl.textContent = 'Peer IDをコピーしました。';
+      }).catch(() => {
+        statusEl.textContent = 'コピーに失敗しました。';
+      });
+    };
+
+    fullscreenBtn.onclick = () => {
+  const container = document.getElementById("fullscreenContainer");
+  if (container.requestFullscreen) {
+    container.requestFullscreen();
+  } else if (container.webkitRequestFullscreen) {
+    container.webkitRequestFullscreen(); // Safari
+  } else if (container.msRequestFullscreen) {
+    container.msRequestFullscreen(); // IE11
+  }
+};
+
+
+    closeChatBtn.onclick = () => {
+      chatPanel.classList.toggle('hidden');
+      if (chatPanel.classList.contains('hidden')) {
+        closeChatBtn.textContent = '💬'; // 閉じたらボタンを変える(戻す機能はここでは無し)
+      } else {
+        closeChatBtn.textContent = '❌';
+      }
+    };
+
+    function appendChatMessage(sender, message) {
+      const msgEl = document.createElement('div');
+      msgEl.textContent = `${sender}: ${message}`;
+      chatArea.appendChild(msgEl);
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+  </script>
+</body>
+</html>
